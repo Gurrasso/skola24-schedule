@@ -133,7 +133,7 @@ if (timetable){
 
 function format_minutes(minutes) {
 	// Nothing to format
-	if (minutes == 0) { return "" }
+	if (minutes === null) { return "" }
 
 	const hours = Math.floor(minutes / 60)
 	const mins = minutes % 60
