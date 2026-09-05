@@ -18,14 +18,14 @@ if (!Keychain.contains(KEYCHAIN_NAME)) {
 	throw new Error(
 		"API key not configured in Scriptable Keychain.\n" +
 		'Run a separate setup script with:\n\n' +
-		'Keychain.set("KEYCHAIN_NAME", "YOUR_API_KEY")'
+		`Keychain.set("${KEYCHAIN_NAME}", "YOUR_API_KEY")`
 	)
 }
 const API_KEY = Keychain.get(KEYCHAIN_NAME)
 
 
-let timetable
-let cache_age
+let timetable = null
+let cache_age = Infinity
 
 const fm = FileManager.local()
 
@@ -47,10 +47,7 @@ if (fm.fileExists(cache_path) && fm.fileExists(updated_path)) {
 
 	if (Number.isFinite(last_updated)) {
 		cache_age = Date.now() - last_updated
-
-		if (cache_age >= 0 && cache_age < CACHE_DURATION) {
-			should_fetch = false
-		}
+		should_fetch = cache_age < 0 || cache_age >= CACHE_DURATION
 	}
 }
 
@@ -65,15 +62,20 @@ if (should_fetch) {
 		}
 
 		
-		const response = await request.load()
+		const response = await request.loadString()
 		const status = request.response.statusCode
 
 		if (status < 200 || status >= 300) {
 			throw new Error(`HTTP ${status}`)
 		}
 
-		timetable = JSON.parse(response)
+		const data = JSON.parse(response)
 
+		if (!validate_timetable(data)) {
+			throw new Error("API returned invalid timetable")
+		}
+
+		timetable = data
 
 		// Save fresh timetable
 		fm.writeString(
@@ -96,7 +98,13 @@ if (should_fetch) {
 
 if (!timetable && fm.fileExists(cache_path)) {
 	try {
-		timetable = JSON.parse(fm.readString(cache_path))
+		const data = JSON.parse(fm.readString(cache_path))
+
+		if (!validate_timetable(data)) {
+			throw new Error("Cached timetable is invalid")
+		}
+
+		timetable = data
 
 		// If we have cached data but no valid timestamp,
 		// treat it as stale.
@@ -112,10 +120,10 @@ if (!timetable && fm.fileExists(cache_path)) {
 
 let widget = new ListWidget()
 
-if (timetable && validate_timetable(timetable)) {
+if (timetable){
 	let lesson_data = get_relevant_lesson(timetable)
 	if (lesson_data){
-		build_widget(lesson_data, cache_age)
+		build_widget(lesson_data)
 	} else {
 		build_no_lessons_widget()
 	}
@@ -171,7 +179,7 @@ function get_relevant_lesson(data) {
 				current_minutes >= start_minutes &&
 				current_minutes < end_minutes
 			) {
-				if (lesson.name == "Lunch") { continue }
+				if (lesson.name === "Lunch") { continue }
 				const minutes_until = end_minutes - current_minutes
 
 				return {
@@ -195,7 +203,7 @@ function get_relevant_lesson(data) {
 			return {
 				lesson: lesson,
 				day: offset === 0 ? "" : day_name.concat(" | "),
-				minutes_until: offset !== 0 ? "" : minutes_until
+				minutes_until: offset !== 0 ? null : minutes_until
 			}
 		}
 	}
@@ -203,44 +211,20 @@ function get_relevant_lesson(data) {
 	return null
 }
 
-function arr_to_string(arr) {
-	return arr.join(", ")
-}
-
-
-function is_valid_time(value) {
-	if (typeof value !== "string") return false
-
-	return /^(?:[01]?\d|2[0-3]):[0-5]\d$/.test(value)
-}
-
 
 function validate_timetable(data) {
-	// Top level must be an array
+	// Timetable should be an array
 	if (!Array.isArray(data)) {
 		return false
 	}
 
-	const days = ["Sö", "Må", "Ti", "On", "To", "Fr", "Lö"]
-
-	for (const day_data of data) {
-		// Each day must be an object
-		if (
-			typeof day_data !== "object" ||
-			day_data === null ||
-			Array.isArray(day_data)
-		) {
+	// Each day should contain a lessons array
+	for (const dayData of data) {
+		if (typeof dayData !== "object" || dayData === null) {
 			return false
 		}
 
-		// Find the day contained in this object
-		const day_name = days.find(day => day_data[day] !== undefined)
-
-		if (!day_name) {
-			return false
-		}
-
-		const day = day_data[day_name]
+		const day = Object.values(dayData)[0]
 
 		if (
 			typeof day !== "object" ||
@@ -249,44 +233,13 @@ function validate_timetable(data) {
 		) {
 			return false
 		}
-
-		for (const lesson of day.lessons) {
-			if (
-				typeof lesson !== "object" ||
-				lesson === null ||
-				typeof lesson.name !== "string" ||
-				!is_valid_time(lesson.start) ||
-				!is_valid_time(lesson.end) ||
-				!Array.isArray(lesson.teachers) ||
-				!Array.isArray(lesson.rooms)
-			) {
-				return false
-			}
-
-			const [startHour, startMinute] = lesson.start.split(":").map(Number)
-			const [endHour, endMinute] = lesson.end.split(":").map(Number)
-
-			const startMinutes = startHour * 60 + startMinute
-			const endMinutes = endHour * 60 + endMinute
-
-			if (endMinutes <= startMinutes) {
-				return false
-			}
-
-			// Make sure teachers and rooms contain strings
-			if (
-				!lesson.teachers.every(t => typeof t === "string") ||
-				!lesson.rooms.every(r => typeof r === "string")
-			) {
-				return false
-			}
-		}
 	}
 
 	return true
 }
 
-function build_widget(lesson_data, cache_age) {
+
+function build_widget(lesson_data) {
 	const lesson = lesson_data.lesson
 	let name = widget.addText(lesson.name)
 	name.font = Font.boldSystemFont(14)
@@ -338,7 +291,7 @@ function get_refresh_time(){
 	if (timetable) {
 		let lesson_data = get_relevant_lesson(timetable)
 
-		if (lesson_data && lesson_data.minutes_until !== "") {
+		if (lesson_data && lesson_data.minutes_until !== null) {
 			const minutes = lesson_data.minutes_until
 
 			if (minutes <= 30) {
