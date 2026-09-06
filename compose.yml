@@ -1,0 +1,40 @@
+services:
+  app:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    image: skola24_schedule
+
+    expose:
+      - "5000"
+
+    volumes:
+      - type: bind
+        source: ./secrets/api_key_hash
+        target: /run/secrets/api_key_hash
+        read_only: true
+
+    stdin_open: true
+    tty: true
+    restart: unless-stopped
+
+  caddy:
+    image: caddy:2
+    restart: unless-stopped
+
+    ports:
+      - "80:80"
+      - "443:443"
+      - "443:443/udp"
+
+    volumes:
+      - ./Caddyfile:/etc/caddy/Caddyfile
+      - caddy_data:/data
+      - caddy_config:/config
+
+    depends_on:
+      - app
+
+volumes:
+  caddy_data:
+  caddy_config:

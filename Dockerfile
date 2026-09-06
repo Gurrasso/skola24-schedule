@@ -8,8 +8,8 @@ RUN pip install --no-cache-dir playwright flask \
     && apt-get install -y xvfb xauth \
     && rm -rf /var/lib/apt/lists/*
 
-COPY scripts/ ./scripts/
-COPY server/ ./server/
+COPY app/scripts/ ./scripts/
+COPY app/server/ ./server/
 
 CMD ["sh", "-c", "xvfb-run -a python scripts/login.py && xvfb-run -a python server/server.py"]
 

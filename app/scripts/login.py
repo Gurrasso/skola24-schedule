@@ -1,4 +1,5 @@
 from playwright.sync_api import sync_playwright
+import getpass
 
 def login_lund_sso(page):
     page.goto("https://lund-sso.skola24.se/")
@@ -16,7 +17,7 @@ def login_lund_sso(page):
 
     # Enter your password manually
     page.get_by_role("textbox").fill(
-        input("Enter password: ")
+        getpass.getpass("Enter password: ")
     )
     page.get_by_role("button", name="Sign in").click()
 
@@ -30,17 +31,27 @@ def login_default(page, domain):
 
     # Enter your password manually
     page.get_by_role("textbox", name="Lösenord").fill(
-        input("Enter password: ")
+        getpass.getpass("Enter password: ")
     )
 
     page.get_by_role("button", name="Logga in").click()
 
 def main():
+    should_run = input("Start login process Y/n").lower()
+    match should_run:
+        case "":
+            pass
+        case "y":
+            pass
+        case _:
+            return
+
     with sync_playwright() as p:
         browser = p.chromium.launch(headless=False)
 
         context = browser.new_context()
         page = context.new_page()
+
 
         # TODO: Add check for invalid domains
         domain = input("Enter skola24 domain(municipality): ").lower()
@@ -62,4 +73,5 @@ def main():
 
         browser.close()
 
-main()
+if __name__ == "__main__":
+    main()
