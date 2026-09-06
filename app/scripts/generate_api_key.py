@@ -7,7 +7,7 @@ from pathlib import Path
 KEY_FILE = Path(
     os.getenv(
         "SKOLA24_KEY_FILE",
-        Path(__file__).resolve().parent.parent / "secrets" / "api_key_hash",
+        Path(__file__).resolve().parent.parent.parent / "secrets" / "api_key_hash",
     )
 )
 
